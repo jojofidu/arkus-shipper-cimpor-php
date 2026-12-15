@@ -1,0 +1,326 @@
+@startuml Arkus Shipping - Beta Database Model
+title Arkus Shipping - Beta Database Model
+hide methods
+hide stereotypes
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+
+' This is a logical model for Laravel + SQLite.
+' Map timestamps and JSON to SQLite-compatible storage through Laravel migrations.
+' Controlled values (roles, statuses, action codes) are validated by the application.
+
+' =====================================
+' GEOGRAPHY
+' =====================================
+
+class Country {
+  +id : bigint <<PK>>
+  name : varchar
+  iso2_code : char(2) <<UNIQUE, NOT NULL>>
+  iso3_code : char(3) <<UNIQUE, NULLABLE>>
+  created_at : datetime
+  updated_at : datetime
+}
+
+class Region {
+  +id : bigint <<PK>>
+  country_id : bigint <<FK, NOT NULL>>
+  name : varchar
+  created_at : datetime
+  updated_at : datetime
+}
+
+class Port {
+  +id : bigint <<PK>>
+  region_id : bigint <<FK, NOT NULL>>
+  name : varchar
+  timezone : varchar <<NOT NULL>> ' IANA timezone, e.g. Europe/Lisbon
+  created_at : datetime
+  updated_at : datetime
+}
+
+Country "1" -- "0..*" Region
+Region "1" -- "0..*" Port
+
+' =====================================
+' ROLES, USERS AND AUTHENTICATION
+' =====================================
+
+class Role {
+  +id : bigint <<PK>>
+  code : varchar <<UNIQUE, NOT NULL>> ' ADMIN, VIEWER, SHIPPER_AGENT
+  created_at : datetime
+  updated_at : datetime
+}
+
+class User {
+  +id : bigint <<PK>>
+  role_id : bigint <<FK, NULLABLE>> ' Null while PENDING
+  status : varchar <<NOT NULL>> ' PENDING, ACTIVE, BLOCKED
+  auth_provider : varchar <<NOT NULL>> ' e.g. microsoft, google
+  auth_provider_identity_id : varchar <<NOT NULL>>
+  email : varchar <<NULLABLE>>
+  name : varchar <<NULLABLE>>
+  phone : varchar <<NULLABLE>>
+  last_login_at : datetime <<NULLABLE>>
+  created_at : datetime
+  updated_at : datetime
+}
+
+note right of User
+  UNIQUE(auth_provider, auth_provider_identity_id)
+
+  Email is profile/contact data, not the
+  authentication identity key.
+
+  One provider identity per user in the beta.
+  No account-linking workflow.
+
+  Consider issuer/tenant context in the
+  identity key if required by the chosen
+  Microsoft identity integration.
+end note
+
+Role "0..1" -- "0..*" User
+
+class Session {
+  +id : varchar <<PK>>
+  user_id : bigint <<FK, NULLABLE>>
+  ip_address : varchar <<NULLABLE>>
+  user_agent : text <<NULLABLE>>
+  payload : text <<NOT NULL>>
+  last_activity : integer <<NOT NULL>>
+}
+
+User "0..1" -- "0..*" Session
+
+note right of Session
+  Represents Laravel's database session table.
+  Use Laravel's expected column names and types.
+  Sessions are invalidated when a user is blocked.
+  Protected requests must still check User.status.
+end note
+
+' =====================================
+' USER ADMINISTRATION AUDIT
+' =====================================
+
+class AuditUsers {
+  +id : bigint <<PK>>
+  user_id : bigint <<FK, NOT NULL>> ' Affected user
+  performed_by_user_id : bigint <<FK, NULLABLE>> ' Acting administrator/system
+  action : varchar <<NOT NULL>> ' ACTIVATED, BLOCKED, UNBLOCKED
+  remark : text <<NULLABLE>>
+  created_at : datetime <<NOT NULL>>
+}
+
+User "1" -- "0..*" AuditUsers : affected user
+User "0..1" -- "0..*" AuditUsers : performed by
+
+note right of AuditUsers
+  One entry per affected user, including
+  for bulk operations.
+
+  User update and audit insert belong in
+  the same database transaction.
+end note
+
+' =====================================
+' SHIPPER COMPANIES AND AGENT PROFILES
+' =====================================
+
+class ShipperCompany {
+  +id : bigint <<PK>>
+  is_active : boolean <<NOT NULL>>
+  name : varchar <<NOT NULL>>
+  tax_number : varchar <<NULLABLE>>
+  head_office_region_id : bigint <<FK, NULLABLE>>
+  head_office_address : text <<NULLABLE>>
+  email : varchar <<NULLABLE>>
+  phone : varchar <<NULLABLE>>
+  created_at : datetime
+  updated_at : datetime
+}
+
+Region "0..1" -- "0..*" ShipperCompany : head office region
+
+class ShipperAgentProfile {
+  +user_id : bigint <<PK, FK>>
+  company_id : bigint <<FK, NOT NULL>>
+}
+
+User "1" -- "0..1" ShipperAgentProfile
+ShipperCompany "1" -- "0..*" ShipperAgentProfile
+
+note right of ShipperAgentProfile
+  Optional extension of User.
+  A profile is required for SHIPPER_AGENT users.
+  Only SHIPPER_AGENT users should have a profile.
+  Enforce role/profile/company consistency
+  in application validation and authorization.
+end note
+
+' =====================================
+' VESSELS
+' =====================================
+
+class Vessel {
+  +id : bigint <<PK>>
+  is_active : boolean <<NOT NULL>>
+  name : varchar <<NOT NULL>>
+  imo_number : varchar <<UNIQUE, NULLABLE>>
+  created_at : datetime
+  updated_at : datetime
+}
+
+note right of Vessel
+  IMO number is a stable vessel identifier.
+  Keep uniqueness when a value is present.
+end note
+
+' =====================================
+' PORT CALL / SOF
+' =====================================
+
+class PortCall {
+  +id : bigint <<PK>>
+  version : integer <<NOT NULL>>
+  vessel_id : bigint <<FK, NOT NULL>>
+  handled_by_shipper_company_id : bigint <<FK, NOT NULL>>
+  handled_at_port_id : bigint <<FK, NOT NULL>>
+  status : varchar <<NOT NULL>> ' DRAFT, FINALIZED
+
+  ' Main operational milestones
+  arrived_from_port_id : bigint <<FK, NULLABLE>>
+  sailed_to_port_id : bigint <<FK, NULLABLE>>
+  eosp_at : datetime <<NULLABLE>>
+  anchored_at : datetime <<NULLABLE>>
+  anchor_up_at : datetime <<NULLABLE>>
+  arrived_at : datetime <<NULLABLE>>
+  pilot_boarded_at : datetime <<NULLABLE>>
+  berthed_at : datetime <<NULLABLE>>
+  free_pratique_at : datetime <<NULLABLE>>
+  pob_at : datetime <<NULLABLE>>
+  gangway_down_at : datetime <<NULLABLE>>
+  nor_tendered_at : datetime <<NULLABLE>>
+  nor_received_at : datetime <<NULLABLE>>
+  loading_started_at : datetime <<NULLABLE>>
+  loading_completed_at : datetime <<NULLABLE>>
+  gangway_up_at : datetime <<NULLABLE>>
+  pilot_disembarked_at : datetime <<NULLABLE>>
+  sailed_at : datetime <<NULLABLE>>
+
+  remarks : text <<NULLABLE>>
+  created_by_user_id : bigint <<FK, NOT NULL>>
+  updated_by_user_id : bigint <<FK, NULLABLE>>
+  finalized_by_user_id : bigint <<FK, NULLABLE>>
+  finalized_at : datetime <<NULLABLE>>
+  created_at : datetime
+  updated_at : datetime
+}
+
+Vessel "1" -- "0..*" PortCall
+ShipperCompany "1" -- "0..*" PortCall : handled by
+Port "1" -- "0..*" PortCall : handled at
+Port "0..1" -- "0..*" PortCall : arrived from
+Port "0..1" -- "0..*" PortCall : sailed to
+User "1" -- "0..*" PortCall : created by
+User "0..1" -- "0..*" PortCall : updated by
+User "0..1" -- "0..*" PortCall : finalized by
+
+note right of PortCall
+  Statuses in beta: DRAFT and FINALIZED only.
+
+  version is incremented on every successful
+  update, finalization, and admin correction.
+  Writes use an atomic ID + expected-version check.
+
+  Admin corrections to FINALIZED records leave
+  status as FINALIZED and are audited as overrides.
+
+  Timestamps are stored in UTC; use the port's
+  IANA timezone for operational display/input.
+end note
+
+' =====================================
+' PORT CALL CARGO
+' =====================================
+
+class PortCallCargo {
+  +id : bigint <<PK>>
+  port_call_id : bigint <<FK, NOT NULL>>
+  cargo_name : varchar <<NOT NULL>>
+  quantity : decimal <<NULLABLE>>
+  quantity_unit : varchar <<NULLABLE>>
+  bill_of_lading_quantity : decimal <<NULLABLE>>
+  bill_of_lading_unit : varchar <<NULLABLE>>
+  bill_of_lading_reference : varchar <<NULLABLE>>
+  expected_daily_loading_quantity : decimal <<NULLABLE>>
+  expected_daily_loading_unit : varchar <<NULLABLE>>
+  created_at : datetime
+  updated_at : datetime
+}
+
+PortCall "1" -- "0..*" PortCallCargo
+
+note right of PortCallCargo
+  Quantity and rate units must be compatible
+  before using these values for delay estimation.
+
+  The exact calculation rules remain to be agreed:
+  sequential/simultaneous cargo handling, target
+  quantity, start timestamp, interruptions, etc.
+end note
+
+' =====================================
+' PORT CALL AUDIT
+' =====================================
+
+class PortCallChangesLog {
+  +id : bigint <<PK>>
+  port_call_id : bigint <<FK, NOT NULL>>
+  user_id : bigint <<FK, NULLABLE>>
+  action : varchar <<NOT NULL>> ' STARTED, CHANGED, FINALIZED, ADMIN_OVERRIDE
+  changes : json <<NULLABLE>> ' Field-level old/new values
+  ip_address : varchar <<NULLABLE>>
+  created_at : datetime <<NOT NULL>>
+}
+
+PortCall "1" -- "0..*" PortCallChangesLog
+User "0..1" -- "0..*" PortCallChangesLog : performed by
+
+note right of PortCallChangesLog
+  Compare persisted and submitted values at save time.
+  Store only actual field-level differences, e.g.
+  {field: {old: value, new: value}}.
+
+  No audit entry for a no-op save.
+  SOF update and audit insert are one transaction.
+  Audit records are append-only in normal workflows.
+  ADMIN_OVERRIDE identifies a correction made after
+  finalization; the PortCall remains FINALIZED.
+end note
+
+' =====================================
+' IMPLEMENTATION / DEFERRED DESIGN NOTES
+' =====================================
+
+note bottom
+  BETA MODEL:
+  - No separate social-account-linking table.
+  - No role-management UI; roles are seeded.
+  - No milestone-plan, event, or cargo-progress table.
+  - No reopen status or delete workflow.
+  - Live updates, dashboards, forecasting, notifications,
+    and richer conflict resolution are deferred.
+
+  SQLITE / LARAVEL:
+  - Use Laravel-compatible migrations and SQLite storage types.
+  - Enable and enforce SQLite foreign keys.
+  - Add indexes based on actual filter/sort/query patterns.
+  - Use database transactions for bulk actions and
+    data-plus-audit writes.
+  - Use Laravel's database session table structure.
+end note
+
+@enduml

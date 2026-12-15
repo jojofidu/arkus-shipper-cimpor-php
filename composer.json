@@ -1,8 +1,8 @@
 {
     "$schema": "https://getcomposer.org/schema.json",
-    "name": "laravel/livewire-starter-kit",
+    "name": "arkus/shipping",
     "type": "project",
-    "description": "The official Laravel starter kit for Livewire.",
+    "description": "Arkus shipping Statement of Facts (SOF) application.",
     "keywords": [
         "laravel",
         "framework"
@@ -11,7 +11,6 @@
     "require": {
         "php": "^8.3",
         "laravel/chisel": "^0.1.0",
-        "laravel/fortify": "^1.45.0",
         "laravel/framework": "^13.17",
         "laravel/tinker": "^3.0",
         "livewire/blaze": "^1.0",

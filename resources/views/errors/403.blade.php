@@ -1,0 +1,1 @@
+<x-layouts::error code="403" icon="shield-exclamation" :title="__('Access denied')" :message="__('You do not have permission to see this page. If you think you should, please contact your administrator.')" />

@@ -1,0 +1,1 @@
+<x-layouts::error code="500" icon="exclamation-triangle" :title="__('Something went wrong')" :message="__('An unexpected error occurred on our side. Please try again; if it keeps happening, contact your administrator.')" />

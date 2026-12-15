@@ -1,11 +1,28 @@
 <?php
 
+use App\Http\Controllers\AccountStatusController;
+use App\Http\Controllers\Auth\DevLoginController;
+use App\Http\Controllers\Auth\LogoutController;
 use Illuminate\Support\Facades\Route;
 
-Route::view('/', 'welcome')->name('home');
+Route::redirect('/', '/myaccount')->name('home');
 
-Route::middleware(['auth', 'verified'])->group(function () {
-    Route::view('dashboard', 'dashboard')->name('dashboard');
+Route::middleware('guest')->group(function () {
+    Route::view('login', 'pages.auth.login')->name('login');
+
+    Route::post('dev/login', DevLoginController::class)->name('dev.login');
 });
 
-require __DIR__.'/settings.php';
+Route::middleware('auth')->group(function () {
+    Route::post('logout', LogoutController::class)->name('logout');
+
+    Route::get('account/pending', [AccountStatusController::class, 'pending'])->name('account.pending');
+    Route::get('account/blocked', [AccountStatusController::class, 'blocked'])->name('account.blocked');
+});
+
+Route::middleware(['auth', 'active'])->group(function () {
+    Route::view('myaccount', 'pages.my-account')->name('my-account');
+
+    Route::view('sofs', 'pages.coming-soon', ['title' => 'SOFs'])->name('sofs.index');
+    Route::view('users', 'pages.coming-soon', ['title' => 'Manage Users'])->name('users.index');
+});

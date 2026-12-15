@@ -1,7 +1,11 @@
 <?php
 
-test('returns a successful response', function () {
-    $response = $this->get(route('home'));
+test('the root url leads to my account', function () {
+    $this->get(route('home'))->assertRedirect('/myaccount');
+});
 
-    $response->assertOk();
+test('unknown pages render the custom not found page', function () {
+    $this->get('/this-page-does-not-exist')
+        ->assertNotFound()
+        ->assertSee('Page not found');
 });

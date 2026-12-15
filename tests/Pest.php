@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -44,7 +45,13 @@ expect()->extend('toBeOne', function () {
 |
 */
 
-function something()
+/**
+ * Make the application believe it runs locally (to reach local-only features such as dev login).
+ * CSRF protection is only skipped automatically in the "testing" environment, so disable it explicitly.
+ */
+function pretendLocalEnvironment(): void
 {
-    // ..
+    test()->withoutMiddleware(PreventRequestForgery::class);
+
+    app()->detectEnvironment(fn (): string => 'local');
 }
