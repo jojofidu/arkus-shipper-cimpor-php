@@ -8,13 +8,17 @@
         <flux:callout variant="success" icon="check-circle" :heading="session('status')" />
     @endif
 
-    {{-- The provider buttons become active once social sign-in is wired up (Phase 2). --}}
-    @php($socialSignInEnabled = Route::has('auth.redirect'))
+    @if (session('error'))
+        <flux:callout variant="danger" icon="exclamation-triangle" :heading="session('error')" data-test="sign-in-error" />
+    @endif
+
+    @php($microsoftEnabled = \App\Enums\AuthProvider::Microsoft->isConfigured())
+    @php($googleEnabled = \App\Enums\AuthProvider::Google->isConfigured())
 
     <div class="flex flex-col gap-3">
         <flux:button
-            :href="$socialSignInEnabled ? route('auth.redirect', 'microsoft') : null"
-            :disabled="! $socialSignInEnabled"
+            :href="$microsoftEnabled ? route('auth.redirect', 'microsoft') : null"
+            :disabled="! $microsoftEnabled"
             class="w-full"
             data-test="microsoft-sign-in"
         >
@@ -30,8 +34,8 @@
         </flux:button>
 
         <flux:button
-            :href="$socialSignInEnabled ? route('auth.redirect', 'google') : null"
-            :disabled="! $socialSignInEnabled"
+            :href="$googleEnabled ? route('auth.redirect', 'google') : null"
+            :disabled="! $googleEnabled"
             class="w-full"
             data-test="google-sign-in"
         >
@@ -46,8 +50,8 @@
             {{ __('Continue with Google') }}
         </flux:button>
 
-        @unless ($socialSignInEnabled)
-            <flux:text size="sm" class="text-center">{{ __('Microsoft and Google sign-in are not configured yet.') }}</flux:text>
+        @unless ($microsoftEnabled && $googleEnabled)
+            <flux:text size="sm" class="text-center">{{ __('Some sign-in options are not configured yet.') }}</flux:text>
         @endunless
     </div>
 

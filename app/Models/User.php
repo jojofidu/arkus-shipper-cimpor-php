@@ -3,12 +3,12 @@
 namespace App\Models;
 
 use App\Enums\UserStatus;
+use Carbon\CarbonImmutable;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
 /**
@@ -22,9 +22,9 @@ use Illuminate\Support\Str;
  * @property string|null $email
  * @property string|null $name
  * @property string|null $phone
- * @property Carbon|null $last_login_at
- * @property Carbon|null $created_at
- * @property Carbon|null $updated_at
+ * @property CarbonImmutable|null $last_login_at
+ * @property CarbonImmutable|null $created_at
+ * @property CarbonImmutable|null $updated_at
  */
 #[Fillable(['status', 'auth_provider', 'auth_provider_identity_id', 'email', 'name', 'phone', 'last_login_at'])]
 class User extends Authenticatable
