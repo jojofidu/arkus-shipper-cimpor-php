@@ -20,10 +20,6 @@
             </flux:sidebar.header>
 
             <flux:sidebar.nav>
-                <flux:sidebar.item icon="user-circle" :href="route('my-account')" :current="request()->routeIs('my-account')">
-                    {{ __('My Account') }}
-                </flux:sidebar.item>
-
                 <flux:sidebar.item icon="clipboard-document-list" :href="route('sofs.index')" :current="request()->routeIs('sofs.*')">
                     {{ __('SOFs') }}
                 </flux:sidebar.item>

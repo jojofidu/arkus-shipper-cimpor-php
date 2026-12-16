@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\AuthProvider;
 use App\Enums\UserStatus;
 use Carbon\CarbonImmutable;
 use Database\Factories\UserFactory;
@@ -58,6 +59,14 @@ class User extends Authenticatable
     public function isActive(): bool
     {
         return $this->status === UserStatus::Active;
+    }
+
+    /**
+     * The identity provider the user signs in with, or null for local development users.
+     */
+    public function authProvider(): ?AuthProvider
+    {
+        return AuthProvider::tryFrom($this->auth_provider);
     }
 
     /**
