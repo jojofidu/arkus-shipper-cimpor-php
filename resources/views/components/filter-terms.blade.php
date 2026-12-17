@@ -1,14 +1,12 @@
 {{--
     A text filter that holds several terms as removable chips; a row matches when it contains any of them.
     What is being typed already filters the list; Enter turns it into a chip.
-    Props: label, filter (the Livewire array property: names, emails or phones), draft (the property bound
+    Props: filter (the Livewire array property: names, emails or phones), draft (the property bound
     to the input), terms (the filter property's value), placeholder.
 --}}
-@props(['label', 'filter', 'draft', 'terms' => [], 'placeholder' => null])
+@props(['filter', 'draft', 'terms' => [], 'placeholder' => null])
 
-<flux:field {{ $attributes }}>
-    <flux:label>{{ $label }}</flux:label>
-
+<div {{ $attributes->class('flex flex-col gap-2') }}>
     <flux:input
         size="sm"
         icon="magnifying-glass"
@@ -29,4 +27,4 @@
             @endforeach
         </div>
     @endif
-</flux:field>
+</div>

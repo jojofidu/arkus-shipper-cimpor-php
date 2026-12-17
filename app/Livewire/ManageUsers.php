@@ -4,8 +4,10 @@ namespace App\Livewire;
 
 use App\Enums\AuthProvider;
 use App\Enums\UserAuditAction;
+use App\Enums\UserListColumn;
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
+use App\Livewire\Concerns\HasUserListColumns;
 use App\Models\AuditUser;
 use App\Models\Role;
 use App\Models\ShipperAgentProfile;
@@ -23,6 +25,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -45,17 +48,12 @@ use Livewire\WithPagination;
  */
 class ManageUsers extends Component
 {
-    use WithPagination;
+    use HasUserListColumns, WithPagination;
 
     /**
      * How many users are shown per page.
      */
     public const PER_PAGE = 100;
-
-    /**
-     * The columns the list can be sorted by.
-     */
-    public const SORTABLE_COLUMNS = ['name', 'email', 'status', 'role', 'company', 'auth_provider', 'created_at', 'last_login_at'];
 
     /**
      * The longest remark accepted when blocking or unblocking.
@@ -119,11 +117,14 @@ class ManageUsers extends Component
     #[Url(except: '')]
     public string $lastLoginTo = '';
 
-    #[Url(except: 'created_at')]
-    public string $sortBy = 'created_at';
+    /**
+     * The column the user sorted by, or empty for the default order (newest first).
+     */
+    #[Url(except: '')]
+    public string $sortBy = '';
 
-    #[Url(except: 'desc')]
-    public string $sortDirection = 'desc';
+    #[Url(except: 'asc')]
+    public string $sortDirection = 'asc';
 
     /**
      * The IDs of the selected users. They come from the browser (checkbox values arrive as strings),
@@ -167,11 +168,48 @@ class ManageUsers extends Component
     ];
 
     /**
+     * The filters offered in the toolbar ("pills"), in menu order, with the properties each one sets.
+     *
+     * @var array<string, list<string>>
+     */
+    public const FILTER_PILLS = [
+        'status' => ['statuses'],
+        'role' => ['roles'],
+        'company' => ['companies'],
+        'name' => ['names', 'nameDraft'],
+        'email' => ['emails', 'emailDraft'],
+        'phone' => ['phones', 'phoneDraft'],
+        'provider' => ['providers'],
+        'created' => ['createdFrom', 'createdTo'],
+        'lastLogin' => ['lastLoginFrom', 'lastLoginTo'],
+    ];
+
+    /**
+     * The filter pills shown in the toolbar, in the order they were added (some may still be empty).
+     *
+     * @var list<string>
+     */
+    #[Locked]
+    public array $openFilters = [];
+
+    /**
+     * The pill added last: it opens its editor as soon as it appears.
+     */
+    #[Locked]
+    public ?string $lastAddedFilter = null;
+
+    /**
      * Only administrators may open the page (the route checks this too).
+     * Filters that come from the URL get their pill.
      */
     public function mount(): void
     {
         $this->authorize('manage-users');
+
+        $this->openFilters = array_keys(array_filter(
+            self::FILTER_PILLS,
+            fn (array $properties): bool => collect($properties)->contains(fn (string $property): bool => filled($this->{$property})),
+        ));
     }
 
     /**
@@ -179,9 +217,93 @@ class ManageUsers extends Component
      */
     public function updated(string $property): void
     {
-        if (in_array(Str::before($property, '.'), self::FILTERS, true)) {
-            $this->filtersChanged();
+        $property = Str::before($property, '.');
+
+        if (! in_array($property, self::FILTERS, true)) {
+            return;
         }
+
+        foreach (self::FILTER_PILLS as $pill => $properties) {
+            if (in_array($property, $properties, true) && ! in_array($pill, $this->openFilters, true)) {
+                $this->openFilters[] = $pill;
+            }
+        }
+
+        $this->filtersChanged();
+    }
+
+    /**
+     * Show a filter pill (opened, so its value can be chosen right away).
+     */
+    public function addFilter(string $pill): void
+    {
+        if (! array_key_exists($pill, self::FILTER_PILLS)) {
+            return;
+        }
+
+        if (! in_array($pill, $this->openFilters, true)) {
+            $this->openFilters[] = $pill;
+        }
+
+        $this->lastAddedFilter = $pill;
+    }
+
+    /**
+     * Remove a filter pill and everything it filters on.
+     */
+    public function removeFilter(string $pill): void
+    {
+        if (! array_key_exists($pill, self::FILTER_PILLS)) {
+            return;
+        }
+
+        $this->reset(self::FILTER_PILLS[$pill]);
+        $this->openFilters = array_values(array_diff($this->openFilters, [$pill]));
+        $this->filtersChanged();
+    }
+
+    /**
+     * The name of a filter pill.
+     */
+    public function filterLabel(string $pill): string
+    {
+        return match ($pill) {
+            'status' => __('Status'),
+            'role' => __('Role'),
+            'company' => __('Shipper company'),
+            'name' => __('Name'),
+            'email' => __('Email'),
+            'phone' => __('Phone'),
+            'provider' => __('Auth Provider'),
+            'created' => __('Created'),
+            'lastLogin' => __('Last login'),
+            default => $pill,
+        };
+    }
+
+    /**
+     * A short description of a pill's value, e.g. "Active, Blocked", or null while it is empty.
+     */
+    public function filterSummary(string $pill): ?string
+    {
+        $values = match ($pill) {
+            'status' => array_map(fn (string $value): string => UserStatus::from($value)->label(), $this->chosenEnums($this->statuses, UserStatus::class)),
+            'role' => array_map(fn (string $value): string => UserRole::from($value)->label(), $this->chosenEnums($this->roles, UserRole::class)),
+            'provider' => array_map(fn (string $value): string => AuthProvider::from($value)->label(), $this->chosenEnums($this->providers, AuthProvider::class)),
+            'company' => $this->companyOptions->whereIn('id', $this->chosenIds($this->companies))->pluck('name')->values()->all(),
+            'name' => $this->textTerms('names'),
+            'email' => $this->textTerms('emails'),
+            'phone' => $this->textTerms('phones'),
+            'created' => $this->rangeSummary($this->createdFrom, $this->createdTo),
+            'lastLogin' => $this->rangeSummary($this->lastLoginFrom, $this->lastLoginTo),
+            default => [],
+        };
+
+        return match (count($values)) {
+            0 => null,
+            1, 2 => implode(', ', $values),
+            default => trans_choice('{1} :first and 1 more|[2,*] :first and :count more', count($values) - 1, ['first' => $values[0]]),
+        };
     }
 
     /**
@@ -231,20 +353,19 @@ class ManageUsers extends Component
     }
 
     /**
-     * Sort by the given column, toggling the direction when it is already the sort column.
+     * Each click on a column header cycles its sort: ascending, descending, then back to the default order.
      */
     public function sort(string $column): void
     {
-        if (! in_array($column, self::SORTABLE_COLUMNS, true)) {
+        if (UserListColumn::tryFrom($column)?->isSortable() !== true) {
             return;
         }
 
-        if ($this->sortBy === $column) {
-            $this->sortDirection = $this->sortDirection === 'asc' ? 'desc' : 'asc';
-        } else {
-            $this->sortBy = $column;
-            $this->sortDirection = in_array($column, ['created_at', 'last_login_at'], true) ? 'desc' : 'asc';
-        }
+        [$this->sortBy, $this->sortDirection] = match (true) {
+            $this->sortBy !== $column => [$column, 'asc'],
+            $this->sortDirection === 'asc' => [$column, 'desc'],
+            default => ['', 'asc'],
+        };
 
         $this->resetPage();
     }
@@ -255,6 +376,7 @@ class ManageUsers extends Component
     public function clearFilters(): void
     {
         $this->reset(self::FILTERS);
+        $this->openFilters = [];
         $this->filtersChanged();
     }
 
@@ -266,8 +388,9 @@ class ManageUsers extends Component
     #[Computed]
     public function users(): LengthAwarePaginator
     {
-        $sortBy = in_array($this->sortBy, self::SORTABLE_COLUMNS, true) ? $this->sortBy : 'created_at';
-        $sortDirection = $this->sortDirection === 'asc' ? 'asc' : 'desc';
+        [$sortBy, $sortDirection] = UserListColumn::tryFrom($this->sortBy)?->isSortable() === true
+            ? [$this->sortBy, $this->sortDirection === 'desc' ? 'desc' : 'asc']
+            : [UserListColumn::CreatedAt->value, 'desc'];
 
         $statuses = $this->chosenEnums($this->statuses, UserStatus::class);
         $roles = $this->chosenEnums($this->roles, UserRole::class);
@@ -298,7 +421,7 @@ class ManageUsers extends Component
     #[Computed]
     public function hasFilters(): bool
     {
-        return collect(self::FILTERS)->contains(fn (string $property): bool => filled($this->{$property}));
+        return $this->openFilters !== [] || collect(self::FILTERS)->contains(fn (string $property): bool => filled($this->{$property}));
     }
 
     /**
@@ -642,6 +765,7 @@ class ManageUsers extends Component
                 ->select('shipper_companies.name')
                 ->join('shipper_agent_profiles', 'shipper_agent_profiles.company_id', '=', 'shipper_companies.id')
                 ->whereColumn('shipper_agent_profiles.user_id', 'users.id'),
+            'provider' => 'auth_provider',
             default => $column,
         };
     }
@@ -663,6 +787,25 @@ class ManageUsers extends Component
     private function selectedIds(): array
     {
         return $this->chosenIds($this->selected);
+    }
+
+    /**
+     * The parts of a date-time range filter's summary: "2026-03-01 14:30 – 2026-03-05 09:00",
+     * "from 2026-03-01 14:30" or "until 2026-03-05 09:00" (nothing when empty).
+     *
+     * @return list<string>
+     */
+    private function rangeSummary(string $from, string $until): array
+    {
+        $fromDateTime = $this->parseDateTime($from)?->format('Y-m-d H:i');
+        $untilDateTime = $this->parseDateTime($until)?->format('Y-m-d H:i');
+
+        return match (true) {
+            $fromDateTime !== null && $untilDateTime !== null => ["{$fromDateTime} – {$untilDateTime}"],
+            $fromDateTime !== null => [__('from :date', ['date' => $fromDateTime])],
+            $untilDateTime !== null => [__('until :date', ['date' => $untilDateTime])],
+            default => [],
+        };
     }
 
     /**

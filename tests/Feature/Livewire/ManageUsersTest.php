@@ -1,11 +1,13 @@
 <?php
 
 use App\Enums\UserAuditAction;
+use App\Enums\UserListColumn;
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Livewire\ManageUsers;
 use App\Models\AuditUser;
 use App\Models\ShipperCompany;
+use App\Models\TableLayout;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Livewire\Features\SupportTesting\Testable;
@@ -222,15 +224,29 @@ describe('list', function () {
             ->assertSee('Ana Silva');
     });
 
-    test('sorts by last login date', function () {
-        User::factory()->create(['name' => 'Recent Login', 'last_login_at' => '2026-03-02 10:00:00']);
-        User::factory()->create(['name' => 'Older Login', 'last_login_at' => '2026-03-01 10:00:00']);
+    test('cycles a column through ascending, descending and the default order', function () {
+        User::factory()->create(['name' => 'Older Login', 'last_login_at' => '2026-03-01 10:00:00', 'created_at' => '2026-02-02 10:00:00']);
+        User::factory()->create(['name' => 'Recent Login', 'last_login_at' => '2026-03-02 10:00:00', 'created_at' => '2026-02-01 10:00:00']);
 
-        manageUsersAs()
+        manageUsersAs(User::factory()->admin()->create(['created_at' => '2026-01-01 00:00:00']))
             ->call('sort', 'last_login_at')
+            ->assertSet('sortDirection', 'asc')
+            ->assertSeeInOrder(['Older Login', 'Recent Login'])
+            ->call('sort', 'last_login_at')
+            ->assertSet('sortDirection', 'desc')
             ->assertSeeInOrder(['Recent Login', 'Older Login'])
             ->call('sort', 'last_login_at')
+            ->assertSet('sortBy', '')
             ->assertSeeInOrder(['Older Login', 'Recent Login']);
+    });
+
+    test('sorting another column starts it ascending', function () {
+        manageUsersAs()
+            ->call('sort', 'name')
+            ->call('sort', 'name')
+            ->call('sort', 'email')
+            ->assertSet('sortBy', 'email')
+            ->assertSet('sortDirection', 'asc');
     });
 
     test('sorts by status, role, company and sign-in provider', function (string $column, Closure $createFirst, Closure $createSecond) {
@@ -251,7 +267,7 @@ describe('list', function () {
             fn () => User::factory()->shipperAgent(ShipperCompany::factory()->create(['name' => 'Beta Agency']))->create(),
         ],
         'sign-in provider' => [
-            'auth_provider',
+            'provider',
             fn () => User::factory()->create(['auth_provider' => 'google']),
             fn () => User::factory()->create(['auth_provider' => 'microsoft']),
         ],
@@ -527,4 +543,222 @@ describe('own account', function () {
         'block' => ['block', UserStatus::Active],
         'unblock' => ['unblock', UserStatus::Blocked],
     ]);
+});
+
+describe('filter pills', function () {
+    test('adds a pill that opens right away, and only once', function () {
+        manageUsersAs()
+            ->call('addFilter', 'status')
+            ->call('addFilter', 'status')
+            ->assertSet('openFilters', ['status'])
+            ->assertSet('lastAddedFilter', 'status');
+    });
+
+    test('removing a pill clears what it filters on', function () {
+        User::factory()->blocked()->create(['name' => 'Blocked User']);
+        User::factory()->create(['name' => 'Active User']);
+
+        manageUsersAs()
+            ->call('addFilter', 'name')
+            ->set('names', ['user'])
+            ->set('nameDraft', 'active')
+            ->call('addFilter', 'status')
+            ->set('statuses', ['BLOCKED'])
+            ->assertDontSee('Active User')
+            ->call('removeFilter', 'status')
+            ->assertSet('statuses', [])
+            ->assertSet('openFilters', ['name'])
+            ->assertSee('Active User');
+    });
+
+    test('ignores unknown pills', function () {
+        manageUsersAs()
+            ->call('addFilter', 'selected')
+            ->call('removeFilter', 'selected')
+            ->assertSet('openFilters', []);
+    });
+
+    test('shows a pill for each filter that comes from the URL', function () {
+        Livewire::withQueryParams(['statuses' => ['BLOCKED'], 'createdFrom' => '2026-03-01T10:00'])
+            ->actingAs(User::factory()->admin()->create())
+            ->test(ManageUsers::class)
+            ->assertSet('openFilters', ['status', 'created']);
+    });
+
+    test('summarises each pill', function (string $pill, array $values, ?string $summary) {
+        $component = manageUsersAs();
+
+        foreach ($values as $property => $value) {
+            $component->set($property, $value);
+        }
+
+        expect($component->instance()->filterSummary($pill))->toBe($summary);
+    })->with([
+        'empty' => ['status', [], null],
+        'two values' => ['status', ['statuses' => ['ACTIVE', 'BLOCKED']], 'Active, Blocked'],
+        'many values' => ['name', ['names' => ['ana', 'rui', 'joão']], 'ana and 2 more'],
+        'range' => ['created', ['createdFrom' => '2026-03-01T10:00', 'createdTo' => '2026-03-05T18:30'], '2026-03-01 10:00 – 2026-03-05 18:30'],
+        'open-ended range' => ['lastLogin', ['lastLoginTo' => '2026-03-05T18:30'], 'until 2026-03-05 18:30'],
+    ]);
+});
+
+describe('columns', function () {
+    /**
+     * The column keys of a component's layout, in order.
+     *
+     * @return list<string>
+     */
+    function columnKeys(Testable $component, bool $visibleOnly = false): array
+    {
+        return collect($component->get('columnLayout'))
+            ->when($visibleOnly, fn ($layout) => $layout->where('visible', true))
+            ->pluck('key')
+            ->values()
+            ->all();
+    }
+
+    test('starts with every column in the default order', function () {
+        expect(columnKeys(manageUsersAs()))->toBe(array_column(UserListColumn::cases(), 'value'));
+    });
+
+    test('hides a column and remembers it for that administrator only', function () {
+        $admin = User::factory()->admin()->create();
+
+        manageUsersAs($admin)->call('toggleColumn', 'phone');
+
+        expect(columnKeys(manageUsersAs($admin), visibleOnly: true))->not->toContain('phone')
+            ->and(columnKeys(manageUsersAs(), visibleOnly: true))->toContain('phone');
+    });
+
+    test('keeps at least one column visible', function () {
+        $component = manageUsersAs();
+
+        foreach (UserListColumn::cases() as $column) {
+            $component->call('toggleColumn', $column->value);
+        }
+
+        expect(columnKeys($component, visibleOnly: true))->toBe(['last_login_at']);
+    });
+
+    test('moves a column in the Columns menu', function () {
+        $component = manageUsersAs()->call('moveColumn', 'status', 0);
+
+        expect(columnKeys($component))->toBe(['status', 'name', 'email', 'phone', 'role', 'company', 'provider', 'created_at', 'last_login_at']);
+    });
+
+    test('moves a dragged header among the visible columns, keeping hidden ones in place', function () {
+        $component = manageUsersAs()
+            ->call('toggleColumn', 'email')
+            ->call('toggleColumn', 'phone')
+            ->call('moveVisibleColumn', 'role', 1);
+
+        expect(columnKeys($component, visibleOnly: true))->toBe(['name', 'role', 'status', 'company', 'provider', 'created_at', 'last_login_at'])
+            ->and(columnKeys($component))->toBe(['name', 'email', 'phone', 'role', 'status', 'company', 'provider', 'created_at', 'last_login_at']);
+    });
+
+    test('moves a dragged header to the end', function () {
+        $component = manageUsersAs()->call('moveVisibleColumn', 'name', 8);
+
+        expect(columnKeys($component))->toBe(['email', 'phone', 'status', 'role', 'company', 'provider', 'created_at', 'last_login_at', 'name']);
+    });
+
+    test('resizes a column within bounds and resets it', function () {
+        $admin = User::factory()->admin()->create();
+        $widthOf = fn (string $key): int => collect(manageUsersAs($admin)->get('columnLayout'))->firstWhere('key', $key)['width'];
+
+        manageUsersAs($admin)->call('resizeColumn', 'email', 999);
+        expect($widthOf('email'))->toBe(UserListColumn::MAX_WIDTH);
+
+        manageUsersAs($admin)->call('resizeColumn', 'email', 10);
+        expect($widthOf('email'))->toBe(UserListColumn::MIN_WIDTH);
+
+        manageUsersAs($admin)->call('resetColumnWidth', 'email');
+        expect($widthOf('email'))->toBe(UserListColumn::Email->defaultWidth());
+    });
+
+    test('fits several columns at once, within bounds, ignoring unknown columns and bad widths', function () {
+        $admin = User::factory()->admin()->create();
+
+        manageUsersAs($admin)->call('resizeColumns', ['name' => 133, 'email' => 9999, 'phone' => 'wide', 'password' => 200]);
+
+        $widths = collect(manageUsersAs($admin)->get('columnLayout'))->pluck('width', 'key');
+
+        expect($widths['name'])->toBe(133)
+            ->and($widths['email'])->toBe(UserListColumn::MAX_WIDTH)
+            ->and($widths['phone'])->toBe(UserListColumn::Phone->defaultWidth())
+            ->and($widths)->not->toHaveKey('password');
+    });
+
+    test('resets every column', function () {
+        $admin = User::factory()->admin()->create();
+        manageUsersAs($admin)->call('toggleColumn', 'phone')->call('moveColumn', 'status', 0);
+
+        manageUsersAs($admin)->call('resetColumns');
+
+        expect(columnKeys(manageUsersAs($admin)))->toBe(array_column(UserListColumn::cases(), 'value'))
+            ->and(TableLayout::query()->count())->toBe(0);
+    });
+
+    test('repairs a saved layout with unknown, repeated or missing columns', function () {
+        $admin = User::factory()->admin()->create();
+        TableLayout::query()->create(['user_id' => $admin->id, 'table_name' => 'manage-users', 'columns' => [
+            ['key' => 'email', 'visible' => true, 'width' => 5000],
+            ['key' => 'email', 'visible' => false, 'width' => 100],
+            ['key' => 'password', 'visible' => true, 'width' => 100],
+        ]]);
+
+        $layout = manageUsersAs($admin)->get('columnLayout');
+
+        expect($layout[0])->toBe(['key' => 'email', 'visible' => true, 'width' => UserListColumn::MAX_WIDTH])
+            ->and(array_column($layout, 'key'))->toHaveCount(count(UserListColumn::cases()))
+            ->not->toContain('password');
+    });
+
+    test('ignores unknown columns', function () {
+        $component = manageUsersAs()
+            ->call('toggleColumn', 'password')
+            ->call('moveColumn', 'password', 0)
+            ->call('resizeColumn', 'password', 200);
+
+        expect(columnKeys($component))->toBe(array_column(UserListColumn::cases(), 'value'));
+    });
+
+    test('hides the header and cells of a hidden column', function () {
+        User::factory()->create(['phone' => '+351912222222']);
+
+        manageUsersAs()
+            ->assertSee('+351912222222')
+            ->call('toggleColumn', 'phone')
+            ->assertDontSee('+351912222222');
+    });
+});
+
+describe('dialogs', function () {
+    test('list the selected users, putting those past the fourth behind a toggle', function () {
+        $users = collect(['Ana', 'Bruno', 'Carla', 'Duarte', 'Eva', 'Filipa'])
+            ->map(fn (string $name) => User::factory()->pending()->create(['name' => $name, 'email' => strtolower($name).'@example.com']));
+
+        manageUsersAs()
+            ->set('selected', $users->map(fn (User $user) => (string) $user->id)->all())
+            ->assertSee(['Verify Users', 'Show 2 more'])
+            ->assertSee($users->pluck('email')->all());
+    });
+
+    test('list up to four selected users without a toggle', function () {
+        $users = User::factory()->pending()->count(4)->create();
+
+        manageUsersAs()
+            ->set('selected', $users->map(fn (User $user) => (string) $user->id)->all())
+            ->assertSee($users->pluck('email')->all())
+            ->assertDontSee('more');
+    });
+
+    test('title the dialogs for a single user', function () {
+        $user = User::factory()->pending()->create();
+
+        manageUsersAs()
+            ->set('selected', [(string) $user->id])
+            ->assertSee('Verify User')
+            ->assertDontSee('Verify Users');
+    });
 });
