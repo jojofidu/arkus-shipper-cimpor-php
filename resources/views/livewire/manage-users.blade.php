@@ -345,31 +345,35 @@
     </div>
 
     {{-- Verify dialog --}}
-    <flux:modal name="verify-users" class="w-full max-w-md">
-        <form wire:submit="verify" class="flex flex-col gap-4">
+    <flux:modal name="verify-users" class="w-full max-w-[31rem]">
+        <form wire:submit="verify" class="flex flex-col">
             <div class="flex flex-col">
                 <flux:heading size="lg">{{ trans_choice('{1} Verify User|[2,*] Verify Users', count($this->selectedUsers)) }}</flux:heading>
                 <div class="mx-auto mt-2.5 mb-6 h-px w-[calc(100%-1.5rem)] bg-zinc-200"></div>
-                <x-selected-users :users="$this->selectedUsers" />
             </div>
 
-            <flux:radio.group wire:model.live="verifyRole" :label="__('Role')" variant="segmented" size="sm">
-                @foreach (UserRole::cases() as $roleOption)
-                    <flux:radio :value="$roleOption->value" :label="$roleOption->label()" />
-                @endforeach
-            </flux:radio.group>
+            {{-- The body is inset from the dialog edges so it sits centred under the title. --}}
+            <div class="flex flex-col gap-4 px-6">
+                <x-selected-users :users="$this->selectedUsers" class="py-4"/>
 
-            @if ($verifyRole === UserRole::ShipperAgent->value)
-                <flux:select wire:model.live="verifyCompanyId" :label="__('Shipper company')" :placeholder="__('Choose a company...')">
-                    @foreach ($this->assignableCompanies as $companyOption)
-                        <flux:select.option :value="$companyOption->id" wire:key="company-option-{{ $companyOption->id }}">{{ $companyOption->name }}</flux:select.option>
+                <flux:radio.group wire:model.live="verifyRole" :label="__('Role')" variant="segmented" size="sm">
+                    @foreach (UserRole::cases() as $roleOption)
+                        <flux:radio :value="$roleOption->value" :label="$roleOption->label()" />
                     @endforeach
-                </flux:select>
-            @endif
+                </flux:radio.group>
 
-            <flux:error name="selection" />
+                @if ($verifyRole === UserRole::ShipperAgent->value)
+                    <flux:select wire:model.live="verifyCompanyId" :label="__('Shipper company')" :placeholder="__('Choose a company...')">
+                        @foreach ($this->assignableCompanies as $companyOption)
+                            <flux:select.option :value="$companyOption->id" wire:key="company-option-{{ $companyOption->id }}">{{ $companyOption->name }}</flux:select.option>
+                        @endforeach
+                    </flux:select>
+                @endif
 
-            <div class="-me-2 -mb-2 mt-2 flex justify-end gap-2">
+                <flux:error name="selection" />
+            </div>
+
+            <div class="-me-2 -mb-2 mt-6 flex justify-end gap-2">
                 <flux:modal.close>
                     <flux:button size="sm" variant="ghost">{{ __('Cancel') }}</flux:button>
                 </flux:modal.close>
@@ -379,9 +383,9 @@
     </flux:modal>
 
     {{-- Block / Unblock dialog --}}
-    <flux:modal name="block-users" class="w-full max-w-md">
+    <flux:modal name="block-users" class="w-full max-w-[31rem]">
         @php $isUnblock = $this->blockAction === 'unblock'; @endphp
-        <form wire:submit="{{ $isUnblock ? 'unblock' : 'block' }}" class="flex flex-col gap-4">
+        <form wire:submit="{{ $isUnblock ? 'unblock' : 'block' }}" class="flex flex-col">
             <div class="flex flex-col">
                 <flux:heading size="lg" class="flex items-center gap-1.5">
                     @if ($isUnblock)
@@ -394,20 +398,23 @@
                     @endif
                 </flux:heading>
                 <div class="mx-auto mt-2.5 mb-6 h-px w-[calc(100%-1.5rem)] bg-zinc-200"></div>
-                <x-selected-users :users="$this->selectedUsers" />
             </div>
 
-            <flux:textarea
-                wire:model="remark"
-                :label="__('Remark')"
-                :badge="__('Optional')"
-                rows="3"
-                maxlength="{{ ManageUsers::REMARK_MAX_LENGTH }}"
-            />
+            <div class="flex flex-col gap-4 px-6">
+                <x-selected-users :users="$this->selectedUsers" class="py-4"/>
 
-            <flux:error name="selection" />
+                <flux:textarea
+                    wire:model="remark"
+                    :label="__('Remark')"
+                    :badge="__('Optional')"
+                    rows="3"
+                    maxlength="{{ ManageUsers::REMARK_MAX_LENGTH }}"
+                />
 
-            <div class="-me-2 -mb-2 mt-2 flex justify-end gap-2">
+                <flux:error name="selection" />
+            </div>
+
+            <div class="-me-2 -mb-2 mt-6 flex justify-end gap-2">
                 <flux:modal.close>
                     <flux:button size="sm" variant="ghost">{{ __('Cancel') }}</flux:button>
                 </flux:modal.close>
