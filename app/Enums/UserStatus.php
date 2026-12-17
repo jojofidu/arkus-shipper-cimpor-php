@@ -13,6 +13,30 @@ enum UserStatus: string
     case Blocked = 'BLOCKED';
 
     /**
+     * The name shown to users.
+     */
+    public function label(): string
+    {
+        return match ($this) {
+            self::Pending => __('Pending'),
+            self::Active => __('Active'),
+            self::Blocked => __('Blocked'),
+        };
+    }
+
+    /**
+     * The Flux badge colour for this status.
+     */
+    public function color(): string
+    {
+        return match ($this) {
+            self::Pending => 'amber',
+            self::Active => 'green',
+            self::Blocked => 'red',
+        };
+    }
+
+    /**
      * The route a signed-in user with this status lands on.
      */
     public function homeRouteName(): string

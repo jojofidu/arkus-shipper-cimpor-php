@@ -24,9 +24,11 @@
                     {{ __('SOFs') }}
                 </flux:sidebar.item>
 
-                <flux:sidebar.item icon="users" :href="route('users.index')" :current="request()->routeIs('users.*')">
-                    {{ __('Manage Users') }}
-                </flux:sidebar.item>
+                @can('manage-users')
+                    <flux:sidebar.item icon="users" :href="route('users.index')" :current="request()->routeIs('users.*')">
+                        {{ __('Manage Users') }}
+                    </flux:sidebar.item>
+                @endcan
             </flux:sidebar.nav>
 
             <flux:sidebar.spacer />
@@ -56,6 +58,10 @@
         </flux:header>
 
         {{ $slot }}
+
+        @persist('toast')
+            <flux:toast />
+        @endpersist
 
         @fluxScripts
     </body>

@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\ShipperCompany;
 use App\Models\User;
 
 test('my account shows the user details and their sign-in provider', function () {
@@ -26,6 +27,19 @@ test('my account marks missing details as not provided', function () {
         ->get(route('my-account'))
         ->assertSee('Signed in with Google')
         ->assertSee('Not provided');
+});
+
+test('my account shows the company of shipper agents only', function () {
+    $company = ShipperCompany::factory()->create(['name' => 'Tagus Agency']);
+
+    $this->actingAs(User::factory()->shipperAgent($company)->create())
+        ->get(route('my-account'))
+        ->assertSee('Company')
+        ->assertSee('Tagus Agency');
+
+    $this->actingAs(User::factory()->create())
+        ->get(route('my-account'))
+        ->assertDontSee('Company');
 });
 
 test('my account labels local development users', function () {

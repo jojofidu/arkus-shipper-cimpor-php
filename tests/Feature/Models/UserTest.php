@@ -22,3 +22,7 @@ test('the display name falls back to the email when the provider gave no name', 
 
     expect($user->displayName())->toBe('agent@example.com');
 });
+
+test('the database rejects an unknown role code', function () {
+    DB::table('roles')->insert(['code' => 'SUPERUSER']);
+})->throws(QueryException::class);

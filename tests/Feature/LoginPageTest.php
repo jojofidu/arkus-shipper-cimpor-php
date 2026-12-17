@@ -16,6 +16,12 @@ test('the login page shows the dev panel in the local environment', function () 
     $this->get(route('login'))->assertSee('Development sign-in');
 });
 
+test('the dev panel sends the chosen role with each active sign-in option', function (string $role) {
+    pretendLocalEnvironment();
+
+    $this->get(route('login'))->assertSee('formaction="'.route('dev.login', ['role' => $role]).'"', escape: false);
+})->with(['ADMIN', 'VIEWER', 'SHIPPER_AGENT']);
+
 test('signed-in users are redirected away from the login page', function () {
     $this->actingAs(User::factory()->create())
         ->get(route('login'))

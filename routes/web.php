@@ -4,6 +4,7 @@ use App\Http\Controllers\AccountStatusController;
 use App\Http\Controllers\Auth\DevLoginController;
 use App\Http\Controllers\Auth\LogoutController;
 use App\Http\Controllers\Auth\SocialiteController;
+use App\Livewire\ManageUsers;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/myaccount')->name('home');
@@ -28,5 +29,6 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::view('myaccount', 'pages.my-account')->name('my-account');
 
     Route::view('sofs', 'pages.coming-soon', ['title' => 'SOFs'])->name('sofs.index');
-    Route::view('users', 'pages.coming-soon', ['title' => 'Manage Users'])->name('users.index');
+
+    Route::livewire('users', ManageUsers::class)->middleware('can:manage-users')->name('users.index');
 });

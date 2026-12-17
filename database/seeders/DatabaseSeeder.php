@@ -10,10 +10,12 @@ class DatabaseSeeder extends Seeder
     use WithoutModelEvents;
 
     /**
-     * Seed the application's database.
+     * Seed the application's database. Roles are not seeded here: the roles migration inserts them.
      */
     public function run(): void
     {
-        //
+        $this->call([
+            ShipperCompanySeeder::class,
+        ]);
     }
 }

@@ -49,17 +49,41 @@
         <div class="flex flex-col gap-3 rounded-lg border border-dashed border-amber-400 bg-amber-50 p-4" data-test="dev-login">
             <div>
                 <flux:heading size="sm">{{ __('Development sign-in') }}</flux:heading>
-                <flux:text size="sm">{{ __('Only shown locally. Signs in as a test user with the chosen status.') }}</flux:text>
+                <flux:text size="sm">{{ __('Only shown locally. Signs in as a test user with the chosen status (and role, for active users).') }}</flux:text>
             </div>
 
-            <form method="POST" action="{{ route('dev.login') }}" class="grid grid-cols-3 gap-2">
-                @csrf
+            <div class="grid grid-cols-3 gap-2">
                 @foreach (\App\Enums\UserStatus::cases() as $status)
-                    <flux:button type="submit" name="status" value="{{ $status->value }}" size="sm">
-                        {{ ucfirst(strtolower($status->value)) }}
-                    </flux:button>
+                    <form method="POST" action="{{ route('dev.login') }}">
+                        @csrf
+                        <input type="hidden" name="status" value="{{ $status->value }}" />
+
+                        @if ($status === \App\Enums\UserStatus::Active)
+                            <flux:dropdown position="bottom" align="center">
+                                <flux:button size="sm" icon:trailing="chevron-down" class="w-full" data-test="dev-login-active">
+                                    {{ $status->label() }}
+                                </flux:button>
+
+                                <flux:menu>
+                                    <flux:menu.heading>{{ __('Sign in as') }}</flux:menu.heading>
+                                    {{-- flux:menu.item swallows the "value" attribute, so the role travels in the form action URL. --}}
+                                    @foreach (\App\Enums\UserRole::cases() as $role)
+                                        <flux:menu.item as="button" type="submit" formaction="{{ route('dev.login', ['role' => $role->value]) }}" class="w-full cursor-pointer" data-test="dev-login-role">
+                                            {{ $role->label() }}
+                                        </flux:menu.item>
+                                    @endforeach
+                                </flux:menu>
+                            </flux:dropdown>
+                        @else
+                            <flux:button type="submit" size="sm" class="w-full">{{ $status->label() }}</flux:button>
+                        @endif
+                    </form>
                 @endforeach
-            </form>
+            </div>
+
+            @if ($errors->any())
+                <flux:text size="sm" class="text-red-600" data-test="dev-login-error">{{ $errors->first() }}</flux:text>
+            @endif
         </div>
     @endif
 </x-layouts::auth>

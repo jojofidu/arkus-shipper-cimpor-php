@@ -11,7 +11,7 @@ test('active users can open the application pages', function (string $routeName)
     $this->actingAs(User::factory()->create())
         ->get(route($routeName))
         ->assertOk();
-})->with(['my-account', 'sofs.index', 'users.index']);
+})->with(['my-account', 'sofs.index']);
 
 test('pending users are sent to the awaiting approval page', function () {
     $this->actingAs(User::factory()->pending()->create())
